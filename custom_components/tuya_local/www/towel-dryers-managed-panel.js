@@ -216,7 +216,7 @@ class TowelDryersManagedPanel extends HTMLElement{
       this._range=event.detail;
       this._loadHistory();
     });
-    filter.append(picker);
+    filter.append(picker,this._exportControl());
     shell.append(filter);
     const grid=this._el("main",null,"grid");
     for(const [i,d] of this._devices.entries()){
@@ -552,6 +552,45 @@ class TowelDryersManagedPanel extends HTMLElement{
         note.textContent+=" Source: "+(d.energy||"no matching energy sensor")+".";
       }
     }
+  }
+  _exportControl(){
+    const wrap=document.createElement("div"),button=document.createElement("button"),status=document.createElement("span");
+    button.type="button";button.dataset.jsonExportButton="";button.textContent=this._exportBusy?"Preparing JSON export…":"Download JSON";button.disabled=!!this._exportBusy;
+    status.dataset.jsonExportStatus="";status.setAttribute("role","status");status.style.display="block";status.style.fontSize="12px";status.textContent=this._exportMessage||"";
+    button.addEventListener("click",()=>this._downloadJson());wrap.append(button,status);return wrap;
+  }
+  _exportStatus(message,busy){
+    this._exportMessage=message;this._exportBusy=busy;
+    for(const b of this.shadowRoot.querySelectorAll("[data-json-export-button]")){b.disabled=busy;b.textContent=busy?"Preparing JSON export…":"Download JSON";}
+    for(const el of this.shadowRoot.querySelectorAll("[data-json-export-status]"))el.textContent=message;
+  }
+  async _downloadJson(){
+    if(this._exportBusy||!this._range||!this._hass?.callWS)return;
+    const range={...this._range},hass=this._hass;
+    this._exportStatus("Preparing JSON export…",true);
+    try{
+      const keys=["actual","target","energy","heating","mode","schedule_entity"];const entities=this._devices.flatMap(d=>keys.map(k=>({entity_id:d[k],device:d.name,metric:k}))).filter(e=>typeof e.entity_id==="string"&&e.entity_id.includes("."));const period=this._period();const eventIds=entities.filter(e=>["energy","heating","mode","schedule_entity"].includes(e.metric)).map(e=>e.entity_id);
+      const start=Date.parse(range.start),end=Math.min(Date.parse(range.end),Date.now());
+      if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)throw Error("No elapsed time in selected period.");
+      const zone=hass.config?.time_zone||"UTC";
+      const day=value=>{const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day;};
+      const filename="tuya-local"+"_"+day(start)+"_to_"+day(Date.parse(range.end)-1)+".json";
+      const ids=[...new Set(entities.map(e=>e.entity_id).filter(id=>["measurement","total","total_increasing"].includes(hass.states[id]?.attributes?.state_class)))];
+      const rawIds=end-start<=31*86400000?[...new Set(eventIds)]:[];
+      const current_state=Object.fromEntries(entities.map(e=>[e.entity_id,{state:hass.states[e.entity_id]?.state??null,last_updated:hass.states[e.entity_id]?.last_updated??null}]));
+      const requests=await Promise.allSettled([
+        ids.length?hass.callWS({type:"recorder/statistics_during_period",start_time:new Date(start).toISOString(),end_time:new Date(end).toISOString(),statistic_ids:ids,period,types:["mean","change"]}):Promise.resolve({}),
+        rawIds.length?hass.callWS({type:"history/history_during_period",start_time:new Date(start).toISOString(),end_time:new Date(end).toISOString(),entity_ids:rawIds,include_start_time_state:true,significant_changes_only:false,minimal_response:true,no_attributes:true}):Promise.resolve({})
+      ]);
+      if(requests[0].status==="rejected"&&(!rawIds.length||requests[1].status==="rejected"))throw Error("Recorder history unavailable; please retry.");
+      const statistics=requests[0].status==="fulfilled"?requests[0].value||{}:{};
+      const events=requests[1].status==="fulfilled"?requests[1].value||{}:{};
+      const data={schema_version:1,integration:"tuya_local",integration_version:TD_VERSION,exported_at:new Date().toISOString(),timezone:zone,period:{start:range.start,end_exclusive:range.end,observed_end_exclusive:new Date(end).toISOString(),resolution:period},entities:entities.map(e=>({...e,unit:hass.states[e.entity_id]?.attributes?.unit_of_measurement??null})),statistics,events,current_state,coverage:{statistic_rows:Object.fromEntries(ids.map(id=>[id,Array.isArray(statistics[id])?statistics[id].length:0])),raw_history_requested:rawIds,statistics_status:requests[0].status,raw_history_status:rawIds.length?requests[1].status:"not_requested"},limitations:["Raw state history is limited to 31-day selections and actual Recorder retention.","Energy changes are Recorder totals; raw counter values are supplied separately for comparison.","Current schedule state is not assumed to be historical."]};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+      const a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);
+      try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+      this._exportStatus("Download started: "+filename,false);
+    }catch(e){this._exportStatus("Export failed: "+String(e?.message||e),false);}
   }
   async _loadHistory(){
     if(!this._hass||!this._range||this._tab!=="overview")return;
