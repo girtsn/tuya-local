@@ -23,3 +23,7 @@ Documentation/tests/workflow-only improvements with identical installable conten
 ## Audit follow-up
 
 2026-12-08 governance: coordination/release safeguards only, unless a separately noted metadata candidate is present. Existing source fixtures/lifecycle coverage and repository licence/topics/Issues status must be assessed honestly; do not mask new validation failures or invent upstream licences. Current exact validation workflows remain authoritative. Four forks have Issues disabled; use central issue #3 for administration follow-up. Missing live evidence remains explicitly unknown.
+
+## 2026.12.2 compatibility repair
+
+Full HA qualification exposed inherited native-only climate getters on supported older Core. Conditional legacy property aliases preserve units/values and let newer Core retain its native conversion. Existing HA config-entry setup and added Celsius/Fahrenheit/missing/range tests cover the defect. This scoped runtime fix requires a real 2026.12.2 release; it is not a governance-only no-upgrade change. Installed/live status remains unobserved.
