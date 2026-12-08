@@ -153,36 +153,6 @@ class TuyaLocalClimate(TuyaLocalEntity, ClimateEntity):
         # Return the default unit
         return UnitOfTemperature.CELSIUS
 
-    # Supported Core releases before the native climate temperature API read
-    # these original property names. Keep the same device values and units;
-    # newer Core must retain its own native-to-display conversion properties.
-    if not hasattr(ClimateEntity, "native_temperature_unit"):
-
-        @property
-        def temperature_unit(self):
-            """Expose the device unit to the legacy Core climate API."""
-            return self.native_temperature_unit
-
-        @property
-        def current_temperature(self):
-            """Expose the measured temperature without inventing a value."""
-            return self.native_current_temperature
-
-        @property
-        def target_temperature(self):
-            """Expose the unchanged device target to legacy Core."""
-            return self.native_target_temperature
-
-        @property
-        def target_temperature_high(self):
-            """Expose the unchanged upper target to legacy Core."""
-            return self.native_target_temperature_high
-
-        @property
-        def target_temperature_low(self):
-            """Expose the unchanged lower target to legacy Core."""
-            return self.native_target_temperature_low
-
     @property
     def precision(self):
         """Return the precision of the temperature setting."""

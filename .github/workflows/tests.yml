@@ -40,7 +40,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libturbojpeg0
       - name: Full test with pytest
-        run: uv run pytest --cov=custom_components/tuya_local --cov-report term:skip-covered --junit-xml=test-results.xml
+        run: |
+          uv run python .github/check_test_core.py
+          uv run pytest --cov=custom_components/tuya_local --cov-report term:skip-covered --junit-xml=test-results.xml
       - name: Surface results
         if: always()
         uses: pmeier/pytest-results-action@main

@@ -6,7 +6,7 @@ Current source and published versions: [GitHub Releases](https://github.com/girt
 > To install or update this fork, add
 > `https://github.com/girtsn/tuya-local` as a **custom Integration**
 > repository in HACS / Home Assistant Marketplace, then install the
-> **stable `v2026.12.2` release** distributed as `tuya-local.zip`.
+> **stable `v2026.12.1` release** distributed as `tuya-local.zip`.
 > Do not install the development `main` branch; this fork hides it
 > from HACS to avoid expensive source-tree downloads.
 > After the upgrade and Home Assistant restart, open **Towel Dryers** in the

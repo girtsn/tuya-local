@@ -24,7 +24,9 @@ jobs:
       - name: Install test native dependency
         run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
       - name: Validate the full integration suite, device profiles and translations
-        run: uv run pytest
+        run: |
+          uv run python .github/check_test_core.py
+          uv run pytest
       - name: Validate Python style and all device YAML
         run: |
           uv run ruff check .
