@@ -6,7 +6,7 @@ from collections import defaultdict
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.tuya_local.const import (
     CONF_DEVICE_ID,
@@ -38,6 +38,7 @@ async def test_init_entry(hass):
     # AsyncMock, it expects us to await the result.
     m_add_entities = Mock()
     m_device = AsyncMock()
+    m_device._hass = hass
 
     hass.data[DOMAIN] = {}
     hass.data[DOMAIN]["dummy"] = {}
