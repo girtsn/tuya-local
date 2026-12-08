@@ -29,10 +29,9 @@ entities = "util.entities:main"
 [dependency-groups]
 dev = [
   "fuzzywuzzy",
-  "infrared-protocols>=5.6",
   "levenshtein",
   "PyTurboJPEG~=1.8.0",
-  "pytest-homeassistant-custom-component==0.13.372",
+  "pytest-homeassistant[infrared]==2026.11.0",
   "pytest",
   "pytest-asyncio",
   "pytest-cov",
@@ -43,6 +42,11 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Official fixture bootstrap installs Core's httpx alias before HTTP mocks load.
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.ruff]
 target-version = "py314"

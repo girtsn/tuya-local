@@ -3,36 +3,38 @@ name: Python tests
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - '**.py'
-      - 'pyproject.toml'
   push:
-    paths:
-      - '**.py'
-      - 'pyproject.toml'
 
 jobs:
   tests:
+    name: Supported Core (${{ matrix.baseline }})
     runs-on: ubuntu-latest
     permissions:
       checks: write
       contents: read
       pull-requests: write
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ['3.14']
+        include:
+          - baseline: minimum
+            core-version: '2026.11.0'
+          - baseline: current
+            core-version: '2026.12.1'
 
     env:
       UV_SYSTEM_PYTHON: 1
+      TEST_HA_VERSION: ${{ matrix.core-version }}
+      TEST_HA_BASELINE: ${{ matrix.baseline }}
 
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.14
         uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: '3.14'
       - name: Install uv
         uses: astral-sh/setup-uv@v7
       - name: Install dependencies
@@ -40,7 +42,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libturbojpeg0
       - name: Full test with pytest
-        run: uv run pytest --cov=custom_components/tuya_local --cov-report term:skip-covered --junit-xml=test-results.xml
+        run: |
+          uv run --with "pytest-homeassistant[infrared]==$TEST_HA_VERSION" python .github/check_test_core.py
+          uv run --with "pytest-homeassistant[infrared]==$TEST_HA_VERSION" pytest --cov=custom_components/tuya_local --cov-report term:skip-covered --junit-xml=test-results.xml
       - name: Surface results
         if: always()
         uses: pmeier/pytest-results-action@main
