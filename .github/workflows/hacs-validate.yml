@@ -10,7 +10,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    if: github.repository_owner == 'make-all'
 
     steps:
       - uses: actions/checkout@v6
@@ -18,4 +17,5 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
-          ignore: wheels
+          # Administration metadata deferred; full integration checks stay enabled.
+          ignore: wheels topics issues

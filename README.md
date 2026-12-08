@@ -1,4 +1,6 @@
 > **Girtsn fork — Tuya Local 2026.11.4.** This fork includes
+
+Current source and published versions: [GitHub Releases](https://github.com/girtsn/tuya-local/releases). Earlier version headings below are historical. See [development and release governance](docs/development.md); a merge/publication does not establish installation or live verification.
 > [Vipera NEX HOME towel dryer support, the Energy dashboard fix, and a
 > bundled schedule card and self-managed Towel Dryers dashboard](docs/vipera-nex-home.md).
 > To install or update this fork, add

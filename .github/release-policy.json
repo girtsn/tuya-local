@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "domain": "tuya_local",
+  "default_branch": "main",
+  "trigger": "release_branch",
+  "validation_workflow": ".github/workflows/tests.yml",
+  "notes": "RELEASE_NOTES_{version}.md"
+}

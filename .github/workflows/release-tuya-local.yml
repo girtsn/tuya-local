@@ -1,130 +1,102 @@
 name: Release Tuya Local fork for HACS
-
 on:
   push:
-    branches:
-      - 'release/v*'
-  workflow_dispatch:
-
+    branches: ['release/v*']
 permissions:
-  contents: write
-
+  contents: read
+concurrency:
+  group: validated-integration-publication
+  cancel-in-progress: false
 jobs:
   validate:
-    name: Validate HACS release
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      UV_PYTHON: '3.14'
     steps:
       - uses: actions/checkout@v4
+      - name: Verify release-policy regressions
+        run: python3 -m unittest discover -s .github -p test_release_guard.py -v
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-      - name: Check release version and HACS configuration
-        shell: bash
+      - uses: astral-sh/setup-uv@v7
+      - name: Install test native dependency
+        run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
+      - name: Validate the full integration suite, device profiles and translations
+        run: uv run pytest
+      - name: Validate Python style and all device YAML
         run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          tag = os.environ["GITHUB_REF_NAME"].removeprefix("release/")
-          expected = tag.removeprefix("v")
-          manifest = json.loads(Path("custom_components/tuya_local/manifest.json").read_text())
-          hacs = json.loads(Path("hacs.json").read_text())
-          assert manifest["domain"] == "tuya_local"
-          assert manifest["version"] == expected, (manifest["version"], expected)
-          assert hacs["zip_release"] is True
-          assert hacs["filename"] == "tuya-local.zip"
-          assert hacs["hide_default_branch"] is True
-          assert Path("custom_components/tuya_local/www/vipera-schedule-card.js").is_file()
-          for asset in ("towel-dryers-loader.js", "towel-dryers-managed-panel.js", "towel-dryers-date-range-picker.js", "chart-hover-tooltip.js"):
-              assert (Path("custom_components/tuya_local/www") / asset).is_file()
-          assert Path("custom_components/tuya_local/devices/vipera_nex_home.yaml").is_file()
-          print(f"Validating HACS release {tag}")
-          PY
-      - name: Run targeted Python tests
-        run: uv run pytest tests/test_vipera_frontend.py tests/test_device_config.py
-      - name: Check dashboard JavaScript modules
-        shell: bash
+          uv run ruff check .
+          uv run ruff check --select I .
+          uv run ruff format --check .
+          uv run yamllint custom_components/tuya_local/devices
+      - name: Check all frontend modules and regressions
         run: |
-          for file in custom_components/tuya_local/www/*.js; do
-            node --input-type=module --check < "$file"
-          done
-      - name: Test dashboard hot updates and schedule safeguards
-        run: node tests/test_towel_dryers_frontend.cjs
-      - name: Test user-localized week selection
-        run: node tests/test_date_range_locale.cjs
-      - name: Test interval electricity changes and totals
-        run: node tests/test_towel_energy_deltas.cjs
-      - name: Test interactive Recorder tooltip
-        run: node tests/test_chart_hover_tooltip.cjs custom_components/tuya_local/www/chart-hover-tooltip.js
-      - name: Validate Python formatting and YAML
-        run: |
-          uv run ruff check custom_components/tuya_local/__init__.py custom_components/tuya_local/vipera_frontend.py tests/test_vipera_frontend.py
-          uv run ruff format --check custom_components/tuya_local/__init__.py custom_components/tuya_local/vipera_frontend.py tests/test_vipera_frontend.py
-          uv run yamllint custom_components/tuya_local/devices/vipera_nex_home.yaml
-
+          for file in custom_components/tuya_local/www/*.js; do node --input-type=module --check < "$file"; done
+          node tests/test_towel_dryers_frontend.cjs
+          node tests/test_date_range_locale.cjs
+          node tests/test_towel_energy_deltas.cjs
+          node tests/test_chart_hover_tooltip.cjs custom_components/tuya_local/www/chart-hover-tooltip.js
   release:
-    name: Publish stable ZIP release
-    needs: validate
+    needs: [validate, hassfest, hacs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Determine release tag
-        id: version
-        shell: bash
-        run: echo "tag=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
-      - name: Build Tuya Local HACS integration ZIP
-        shell: bash
-        run: |
-          python - <<'PY'
-          import zipfile
-          from pathlib import Path
-
-          src = Path("custom_components/tuya_local")
-          output = Path("tuya-local.zip")
-          files = sorted(
-              p for p in src.rglob("*")
-              if p.is_file()
-              and "__pycache__" not in p.parts
-              and p.suffix not in {".pyc", ".pyo"}
-          )
-          with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-              for p in files:
-                  archive.write(p, p.relative_to(src).as_posix())
-          with zipfile.ZipFile(output) as archive:
-              names = set(archive.namelist())
-              assert "__init__.py" in names
-              assert "manifest.json" in names
-              assert "devices/vipera_nex_home.yaml" in names
-              assert "www/vipera-schedule-card.js" in names
-              for asset in ("towel-dryers-loader.js", "towel-dryers-managed-panel.js", "towel-dryers-date-range-picker.js", "chart-hover-tooltip.js"):
-                  assert f"www/{asset}" in names
-              print(f"Built {output}: {len(files)} files, {output.stat().st_size} bytes")
-          PY
-      - name: Publish tagged, non-prerelease GitHub Release
-        uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: Tuya Local fork ${{ steps.version.outputs.tag }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: tuya-local.zip
-          body: |
-            Fork release with Vipera NEX HOME towel dryer profile, energy statistics
-            metadata fix and a directly served schedule card.
+          persist-credentials: false
+      - name: Qualify exact current default source and immutable version
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATED_SHA: ${{ github.sha }}
+        run: python3 .github/release_guard.py
+      - name: Build and verify HACS ZIP from exact qualified source
+        if: steps.guard.outputs.publish == 'true'
+        run: |
+          python3 - <<'PYCODE'
+          import json, zipfile
+          from pathlib import Path
+          source = Path('custom_components/tuya_local')
+          output = Path('tuya-local.zip')
+          files = sorted(p for p in source.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix not in ('.pyc', '.pyo', '.zip'))
+          with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+              for file in files:
+                  archive.write(file, file.relative_to(source).as_posix())
+          with zipfile.ZipFile(output) as archive:
+              assert set(archive.namelist()) == {p.relative_to(source).as_posix() for p in files}
+              assert archive.read('manifest.json') == (source/'manifest.json').read_bytes()
+              assert '__init__.py' in archive.namelist()
+              assert archive.testzip() is None
+          PYCODE
+      - name: Publish stable ZIP release and read back publication
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.guard.outputs.tag }}
+          VALIDATED_SHA: ${{ steps.guard.outputs.sha }}
+          RELEASE_NOTES: ${{ steps.guard.outputs.notes }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" "tuya-local.zip" --target "$VALIDATED_SHA" --title "tuya_local $RELEASE_TAG" --notes-file "$RELEASE_NOTES"
+          gh release view "$RELEASE_TAG" --json url,tagName,isDraft,isPrerelease,assets
 
-            Install from HACS using this stable version. The archive contains
-            only the required Tuya Local integration files (not the full source tree).
-            New versioned Towel Dryers sidebar dashboard: Overview, Schedules,
-            and long-term History with a tado X-compatible period picker.
-            Existing tuya_local config entries and schedule cards are preserved.
-            Mobile Home Assistant navigation is restored: the Towel Dryers panel
-            now offers a hamburger button that opens the native HA sidebar.
-            Hover or tap the historical Towel Dryers charts to inspect date and
-            recorded series values, using a crosshair without filling data gaps.
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # Only repository administration metadata is deferred to hub issue #3.
+          # Licence/manifest/brand checks remain active.
+          ignore: wheels topics issues
