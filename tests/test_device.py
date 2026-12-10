@@ -756,3 +756,43 @@ async def test_refresh_error_914_stays_quiet_when_rotating_protocols(
         await subject.async_refresh()
 
     assert caplog.text == ""
+
+
+async def test_refresh_logs_one_network_warning_until_recovery(
+    subject, mock_api, caplog
+):
+    """Retry failures and successful sends do not end a status outage."""
+    api = mock_api()
+    with caplog.at_level(logging.DEBUG):
+        for code in ("901", "905", "901"):
+            api.status.return_value = {"Err": code, "Error": "Network error"}
+            await subject.async_refresh()
+            assert subject._cached_state["updated_at"] == 0
+            await subject.async_set_property("1", True)
+
+        api.status.return_value = {"dps": {"1": True}}
+        await subject.async_refresh()
+        await subject.async_refresh()
+        assert subject.has_returned_state
+
+        api.status.return_value = {"Err": "905", "Error": "Network error"}
+        await subject.async_refresh()
+
+    events = [
+        (record.levelname, record.message)
+        for record in caplog.records
+        if record.levelno >= logging.INFO
+        and (
+            "Failed to refresh" in record.message
+            or "refresh recovered" in record.message
+        )
+    ]
+    assert [level for level, _ in events] == ["WARNING", "INFO", "WARNING"]
+    assert "901" in events[0][1]
+    assert "905" in events[2][1]
+    assert any(
+        record.levelno == logging.DEBUG
+        and "Failed to refresh" in record.message
+        and "905" in record.message
+        for record in caplog.records
+    )
