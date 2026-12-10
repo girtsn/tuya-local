@@ -145,6 +145,7 @@ class TuyaLocalDevice(object):
         self._poll_only = poll_only
         self._temporary_poll = False
         self._reset_cached_state()
+        self._refresh_outage = False
 
         self._hass = hass
 
@@ -382,6 +383,7 @@ class TuyaLocalDevice(object):
                         poll = await self._retry_on_failed_connection(
                             lambda: self._api.status(),
                             f"Failed to fetch device status for {self.name}",
+                            status_read=True,
                         )
                         dps_updated = False
                         full_poll = True
@@ -418,7 +420,9 @@ class TuyaLocalDevice(object):
                         # increment the error count if not done already
                         if error_count == self._api_working_protocol_failures:
                             self._api_working_protocol_failures += 1
-                        if self._api_working_protocol_failures == 1:
+                        if self._api_working_protocol_failures == 1 and not (
+                            self._refresh_outage and poll["Err"] in {"901", "905"}
+                        ):
                             _LOGGER.warning(
                                 "%s error reading: %s", self.name, poll["Error"]
                             )
@@ -434,6 +438,7 @@ class TuyaLocalDevice(object):
                             )
                     else:
                         if "dps" in poll:
+                            self._log_refresh_recovery()
                             poll = poll["dps"]
                         if isinstance(poll, dict):
                             poll["full_poll"] = full_poll
@@ -535,6 +540,7 @@ class TuyaLocalDevice(object):
             await self._retry_on_failed_connection(
                 lambda: self._refresh_cached_state(),
                 f"Failed to refresh device state for {self.name}.",
+                status_read=True,
             )
 
     def get_property(self, dps_id):
@@ -573,7 +579,9 @@ class TuyaLocalDevice(object):
                         if not dp.persist and dp.id not in new_state.get("dps", {}):
                             self._cached_state.pop(dp.id, None)
                     entity.schedule_update_ha_state()
-            elif self._api_working_protocol_failures == 1:
+            elif self._api_working_protocol_failures == 1 and new_state.get(
+                "Err"
+            ) not in {"901", "905"}:
                 _LOGGER.warning(
                     "%s protocol error %s: %s",
                     self.name,
@@ -666,7 +674,14 @@ class TuyaLocalDevice(object):
             pending_updates[key]["updated_at"] = now
             pending_updates[key]["sent"] = True
 
-    async def _retry_on_failed_connection(self, func, error_message):
+    def _log_refresh_recovery(self):
+        if self._refresh_outage:
+            self._refresh_outage = False
+            _LOGGER.info("Device state refresh recovered for %s", self.name)
+
+    async def _retry_on_failed_connection(
+        self, func, error_message, *, status_read=False
+    ):
         if self._api_protocol_version_index is None:
             await self._rotate_api_protocol_version()
         auto = (self._protocol_configured == "auto") and (
@@ -688,6 +703,8 @@ class TuyaLocalDevice(object):
         for i in range(connections):
             try:
                 if not self._hass.is_stopping:
+                    last_err_code = None
+                    last_err_msg = None
                     async with self._api_lock:
                         retval = await self._hass.async_add_executor_job(func)
                     if isinstance(retval, dict) and "Error" in retval:
@@ -702,6 +719,8 @@ class TuyaLocalDevice(object):
                             retval = None
                         else:
                             raise AttributeError(retval["Error"])
+                    if status_read and isinstance(retval, dict) and retval:
+                        self._log_refresh_recovery()
                     self._api_protocol_working = True
                     self._api_working_protocol_failures = 0
                     return retval
@@ -740,7 +759,13 @@ class TuyaLocalDevice(object):
                         log_format = "%s"
                         log_args = (error_message,)
 
-                    if self._api_working_protocol_failures == 1 and not (
+                    if status_read and last_err_code in {"901", "905"}:
+                        if self._refresh_outage:
+                            _LOGGER.debug(log_format, *log_args)
+                        else:
+                            self._refresh_outage = True
+                            _LOGGER.warning(log_format, *log_args)
+                    elif self._api_working_protocol_failures == 1 and not (
                         last_err_code == "914" and self._protocol_configured == "auto"
                     ):
                         _LOGGER.error(log_format, *log_args)
