@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -367,13 +368,19 @@ async def test_migrate_child_device_identity_is_scoped_by_gateway(hass):
         },
     )
     entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "001")}
+    )
     registry = er.async_get(hass)
     entity = registry.async_get_or_create(
-        "climate", DOMAIN, "001-climate", config_entry=entry
+        "climate", DOMAIN, "001-climate", config_entry=entry, device_id=device.id
     )
 
     assert await async_migrate_entry(hass, entry)
     assert entry.unique_id == "gatewayid/001"
+    assert devices.async_get(device.id).identifiers == {(DOMAIN, "gatewayid/001")}
+    assert registry.async_get(entity.entity_id).device_id == device.id
     assert registry.async_get(entity.entity_id).unique_id == "gatewayid/001-climate"
 
 
