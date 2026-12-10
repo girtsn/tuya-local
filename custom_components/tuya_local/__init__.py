@@ -1017,7 +1017,9 @@ async def async_migrate_entry(hass, entry: ConfigEntry):
             )
             # ensure the device entry itself is updated to the new ID
             dr = async_get_device_registry(hass)
-            device_entry = dr.async_get_device(identifiers={(DOMAIN, old_device_id)})
+            device_entry = dr.async_get_device_by_identifier(
+                (DOMAIN, old_device_id), entry.entry_id
+            )
             if device_entry:
                 dr.async_update_device(
                     device_entry.id,
