@@ -31,8 +31,8 @@ class TowelDryersManagedPanel extends HTMLElement{
     if(!this._assetsReady){this._ensureAssets();this._render();return;}
     this._ensureRegistry();
     const devices=this._getDevices();
-    const signature=devices.map(d=>d.schedule_entity).join("|");
-    if(!this._rendered||this._deviceSignature!==signature){
+    const signature=JSON.stringify(devices);
+    if(!this._rendered||(this._deviceSignature!==signature&&!this.hasUnsavedSchedule())){
       this._devices=devices;this._deviceSignature=signature;this._render();
     }else{
       this._syncLive();
@@ -870,7 +870,7 @@ class TowelDryersManagedPanel extends HTMLElement{
       }));
       root.append(shell);return;
     }
-    this._devices=this._getDevices();this._deviceSignature=this._devices.map(d=>d.schedule_entity).join("|");
+    this._devices=this._getDevices();this._deviceSignature=JSON.stringify(this._devices);
     const tabs=this._el("nav",null,"tabs");
     for(const [title,key] of [["Overview","overview"],["Schedules","schedules"]]){
       const b=this._button(title,()=>this._navigate(key),"tab"+(this._tab===key?" selected":""));
