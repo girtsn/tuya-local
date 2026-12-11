@@ -222,7 +222,7 @@ class TestGetDevices:
         mock_device = MagicMock()
         mock_device.category = "dj"
         mock_device.id = "dev_001"
-        mock_device.ip = "192.168.1.100"
+        mock_device.ip = "192.0.2.21"
         mock_device.local_key = "local_key_123"
         mock_device.name = "Test Light"
         mock_device.node_id = ""
@@ -256,7 +256,7 @@ class TestGetDevices:
         mock_device = MagicMock()
         mock_device.category = "zigbee"
         mock_device.id = "hub_001"
-        mock_device.ip = "192.168.1.200"
+        mock_device.ip = "192.0.2.22"
         mock_device.local_key = "lk"
         mock_device.name = "Hub"
         mock_device.node_id = ""

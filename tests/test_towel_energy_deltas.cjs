@@ -41,6 +41,32 @@ vm.runInNewContext(code,env,{filename:filepath});
 const Panel=classes.get("towel-dryers-managed-v2026-11-7");
 assert.ok(Panel,"New version-tagged panel registers");
 const panel=new Panel();
+// Use only registry membership or exact entity IDs. Never infer a room.
+{
+  const sample=new Panel();
+  const schedule="text.synthetic_unit_weekly_schedule_raw";
+  const renamed="sensor.renamed_actual_temperature";
+  const foreign="sensor.synthetic_unit_target_temperature";
+  sample._hass={
+    devices:{one:{name_by_user:"Chosen label",name:"Model"}},
+    states:{[schedule]:{},[renamed]:{},[foreign]:{}},
+    entities:{[schedule]:{device_id:"one"},[renamed]:{device_id:"one"},[foreign]:{device_id:"other"}}
+  };
+  const unit=sample._getDevices()[0];
+  assert.equal(unit.name,"Chosen label");
+  assert.equal(unit.actual,renamed);
+  assert.equal(unit.target,null);
+  assert.equal(unit.schedule_entity,schedule);
+  sample._hass.states["sensor.duplicate_actual_temperature"]={};
+  sample._hass.entities["sensor.duplicate_actual_temperature"]={device_id:"one"};
+  assert.equal(sample._getDevices()[0].actual,null);
+  delete sample._hass.devices.one.name_by_user;
+  assert.equal(sample._getDevices()[0].name,"Model");
+  sample._hass={states:{[schedule]:{},[renamed]:{},[foreign]:{}}};
+  assert.equal(sample._getDevices()[0].name,"Synthetic Unit");
+  assert.equal(sample._getDevices()[0].actual,null);
+  assert.equal(sample._getDevices()[0].target,foreign);
+}
 assert.equal(panel._showEnergyDiagnostics,false,
   "Verbose energy audit must be disabled in the default overview");
 assert.ok(code.includes('if(this._showEnergyDiagnostics){'),

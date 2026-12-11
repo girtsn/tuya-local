@@ -93,11 +93,10 @@ class TowelDryersManagedPanel extends HTMLElement{
   _button(label,click,cls){
     const b=this._el("button",label,cls);b.type="button";b.addEventListener("click",click);return b;
   }
-  _name(prefix){
-    if(/laundry/i.test(prefix))return "−1 floor · Laundry";
-    if(/(?:^|_)1fl(?:_|$)/i.test(prefix))return "1st floor · Bathroom";
-    if(/2fl.*bathroom/i.test(prefix))return "2nd floor · Bathroom";
-    return prefix.replace(/_+/g," ").replace(/\b[a-z]/g,x=>x.toUpperCase());
+  _name(prefix,deviceId){
+    const device=deviceId&&this._hass?.devices?.[deviceId];
+    const label=device?.name_by_user?.trim()||device?.name?.trim();
+    return label||prefix.replace(/_+/g," ").replace(/\b[a-z]/g,x=>x.toUpperCase());
   }
   _ensureRegistry(){
     if(!this._hass?.callWS||this._registryAttempted||!this.isConnected)return;
@@ -124,23 +123,17 @@ class TowelDryersManagedPanel extends HTMLElement{
       const members=deviceId?allIds.filter(candidate=>this._deviceId(candidate)===deviceId):[];
       const resolve=(domain,name)=>{
         const exact=domain+"."+prefix+"_"+name;
-        if(states[exact])return exact;
+        const owner=this._deviceId(exact);
+        if(states[exact]&&(!deviceId||!owner||deviceId===owner))return exact;
         const candidates=members.filter(candidate=>candidate.startsWith(domain+".")&&
           candidate.endsWith("_"+name));
         return candidates.length===1?candidates[0]:null;
       };
-      const fallback=(name)=>{
-        const floor=/laundry|basement/i.test(prefix)?"basement":
-          /(?:^|_)2fl(?:_|$)/.test(prefix)?"second_floor":
-          /(?:^|_)1fl(?:_|$)/.test(prefix)?"first_floor":null;
-        const alias=floor&&"sensor.vipera_"+floor+"_"+name+"_temperature";
-        return alias&&states[alias]?alias:null;
-      };
       return {
-        key:prefix,name:this._name(prefix),schedule_entity:id,
+        key:prefix,name:this._name(prefix,deviceId),schedule_entity:id,
         climate:resolve("climate","heating_element"),
-        actual:resolve("sensor","actual_temperature")||fallback("actual"),
-        target:resolve("sensor","target_temperature")||fallback("target"),
+        actual:resolve("sensor","actual_temperature"),
+        target:resolve("sensor","target_temperature"),
         effective:resolve("sensor","effective_target_temperature"),
         heating:resolve("binary_sensor","heating_requested"),
         energy:resolve("sensor","estimated_energy"),
@@ -148,9 +141,7 @@ class TowelDryersManagedPanel extends HTMLElement{
         timer:resolve("sensor","timer_remaining")
       };
     }).sort((a,b)=>{
-      const order=x=>/laundry|basement|(^|_)-1fl(_|$)/i.test(x.key)?0:
-        /(^|_)1fl(_|$)/i.test(x.key)?1:/\b2fl\b|(^|_)2fl(_|$)/i.test(x.key)?2:3;
-      return order(a)-order(b)||a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name,undefined,{numeric:true})||a.key.localeCompare(b.key);
     });
   }
   _state(id){return id?this._hass?.states?.[id]:null;}

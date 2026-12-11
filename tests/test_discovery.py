@@ -32,7 +32,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
-def _make_entry(hass, host="192.168.1.10", options=None):
+def _make_entry(hass, host="192.0.2.23", options=None):
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=13,
@@ -62,11 +62,11 @@ def _set_device(hass, returned_state, device_id=DEVID):
 @pytest.mark.asyncio
 async def test_sweep_updates_unreachable_changed_host(hass, caplog, mocker):
     """An unreachable device gets relocated, its host updated, and it's logged at WARNING."""
-    entry = _make_entry(hass, host="192.168.1.10")
+    entry = _make_entry(hass, host="192.0.2.23")
     _set_device(hass, returned_state=False)
     mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
-        return_value={"ip": "192.168.1.55", "id": DEVID},
+        return_value={"ip": "192.0.2.29", "id": DEVID},
     )
 
     with caplog.at_level(
@@ -75,37 +75,37 @@ async def test_sweep_updates_unreachable_changed_host(hass, caplog, mocker):
         await TuyaLANRediscovery(hass)._async_sweep()
         await hass.async_block_till_done()
 
-    assert entry.data[CONF_HOST] == "192.168.1.55"
+    assert entry.data[CONF_HOST] == "192.0.2.29"
     # The IP change must be visible even when the entry runs at WARNING.
-    assert "192.168.1.55" in caplog.text
-    assert "192.168.1.10" in caplog.text
+    assert "192.0.2.29" in caplog.text
+    assert "192.0.2.23" in caplog.text
 
 
 @pytest.mark.asyncio
 async def test_sweep_skips_reachable_device(hass, mocker):
     """A device that is returning state is never scanned."""
-    entry = _make_entry(hass, host="192.168.1.10")
+    entry = _make_entry(hass, host="192.0.2.23")
     _set_device(hass, returned_state=True)
     find = mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
-        return_value={"ip": "192.168.1.55"},
+        return_value={"ip": "192.0.2.29"},
     )
 
     await TuyaLANRediscovery(hass)._async_sweep()
     await hass.async_block_till_done()
 
     find.assert_not_called()
-    assert entry.data[CONF_HOST] == "192.168.1.10"
+    assert entry.data[CONF_HOST] == "192.0.2.23"
 
 
 @pytest.mark.asyncio
 async def test_sweep_no_change_when_ip_same(hass, mocker):
     """If the scan returns the current IP, no entry update happens."""
-    entry = _make_entry(hass, host="192.168.1.10")
+    entry = _make_entry(hass, host="192.0.2.23")
     _set_device(hass, returned_state=False)
     mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
-        return_value={"ip": "192.168.1.10"},
+        return_value={"ip": "192.0.2.23"},
     )
     update = mocker.spy(hass.config_entries, "async_update_entry")
 
@@ -113,13 +113,13 @@ async def test_sweep_no_change_when_ip_same(hass, mocker):
     await hass.async_block_till_done()
 
     update.assert_not_called()
-    assert entry.data[CONF_HOST] == "192.168.1.10"
+    assert entry.data[CONF_HOST] == "192.0.2.23"
 
 
 @pytest.mark.asyncio
 async def test_sweep_handles_not_found(hass, mocker):
     """A scan that finds nothing must not raise or change anything."""
-    entry = _make_entry(hass, host="192.168.1.10")
+    entry = _make_entry(hass, host="192.0.2.23")
     _set_device(hass, returned_state=False)
     mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
@@ -131,40 +131,40 @@ async def test_sweep_handles_not_found(hass, mocker):
     await hass.async_block_till_done()
 
     update.assert_not_called()
-    assert entry.data[CONF_HOST] == "192.168.1.10"
+    assert entry.data[CONF_HOST] == "192.0.2.23"
 
 
 @pytest.mark.asyncio
 async def test_sweep_updates_host_stored_in_options(hass, mocker):
     """When the effective host lives in options, the update targets options."""
-    entry = _make_entry(hass, host="10.0.0.1", options={CONF_HOST: "192.168.1.103"})
+    entry = _make_entry(hass, host="192.0.2.30", options={CONF_HOST: "192.0.2.31"})
     _set_device(hass, returned_state=False)
     mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
-        return_value={"ip": "192.168.1.55"},
+        return_value={"ip": "192.0.2.29"},
     )
 
     await TuyaLANRediscovery(hass)._async_sweep()
     await hass.async_block_till_done()
 
-    assert entry.options[CONF_HOST] == "192.168.1.55"
-    assert entry.data[CONF_HOST] == "192.168.1.55"
+    assert entry.options[CONF_HOST] == "192.0.2.29"
+    assert entry.data[CONF_HOST] == "192.0.2.29"
 
 
 @pytest.mark.asyncio
 async def test_sweep_scans_when_no_device_object(hass, mocker):
     """An entry with no device object yet (failed setup) is still scanned."""
-    entry = _make_entry(hass, host="192.168.1.10")
+    entry = _make_entry(hass, host="192.0.2.23")
     hass.data.setdefault(DOMAIN, {})  # no device bucket registered
     mocker.patch(
         "custom_components.tuya_local.discovery._find_device",
-        return_value={"ip": "192.168.1.77"},
+        return_value={"ip": "192.0.2.28"},
     )
 
     await TuyaLANRediscovery(hass)._async_sweep()
     await hass.async_block_till_done()
 
-    assert entry.data[CONF_HOST] == "192.168.1.77"
+    assert entry.data[CONF_HOST] == "192.0.2.28"
 
 
 @pytest.mark.asyncio
@@ -199,7 +199,7 @@ def _fake_config(matches):
     return type("Cfg", (), {"matches_product": lambda self, pid: matches})()
 
 
-def _scan_result(gwid=DEVID, product="keyabc123", ip="192.168.1.10"):
+def _scan_result(gwid=DEVID, product="keyabc123", ip="192.0.2.23"):
     """A tinytuya.deviceScan-style result: keyed by IP, carrying gwId/productKey."""
     info = {"gwId": gwid, "ip": ip, "version": "3.5"}
     if product is not None:
@@ -217,7 +217,7 @@ def _patch_flow_init(hass, mocker):
 # @pytest.mark.asyncio
 # async def test_product_scan_warns_once_on_unmatched_product(hass, caplog, mocker):
 #     """An unmatched product id is logged at WARNING, once per device per run."""
-#     _make_entry(hass, host="192.168.1.10")
+#     _make_entry(hass, host="192.0.2.23")
 #     mocker.patch(
 #         "custom_components.tuya_local.discovery._scan_all",
 #         return_value=_scan_result(),
@@ -245,7 +245,7 @@ def _patch_flow_init(hass, mocker):
 @pytest.mark.asyncio
 async def test_product_scan_silent_when_product_matches(hass, caplog, mocker):
     """No warning when the product id is listed in the config."""
-    _make_entry(hass, host="192.168.1.10")
+    _make_entry(hass, host="192.0.2.23")
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
         return_value=_scan_result(),
@@ -266,7 +266,7 @@ async def test_product_scan_silent_when_product_matches(hass, caplog, mocker):
 @pytest.mark.asyncio
 async def test_product_scan_skips_when_no_product_id(hass, mocker):
     """If the scan reports no product id, the config is not even looked up."""
-    _make_entry(hass, host="192.168.1.10")
+    _make_entry(hass, host="192.0.2.23")
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
         return_value=_scan_result(product=None),
@@ -283,7 +283,7 @@ async def test_product_scan_skips_when_no_product_id(hass, mocker):
 @pytest.mark.asyncio
 async def test_product_scan_handles_missing_config(hass, caplog, mocker):
     """A missing config file must not warn or raise."""
-    _make_entry(hass, host="192.168.1.10")
+    _make_entry(hass, host="192.0.2.23")
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
         return_value=_scan_result(),
@@ -306,7 +306,7 @@ async def test_discovery_raises_flow_for_unknown_device(hass, mocker):
     """An unconfigured device on the LAN starts an integration_discovery flow."""
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
-        return_value=_scan_result(gwid="bfunknown000000000", ip="192.168.1.99"),
+        return_value=_scan_result(gwid="bfunknown000000000", ip="192.0.2.32"),
     )
     init = _patch_flow_init(hass, mocker)
 
@@ -318,13 +318,13 @@ async def test_discovery_raises_flow_for_unknown_device(hass, mocker):
     assert args[0] == DOMAIN
     assert kwargs["context"]["source"] == "integration_discovery"
     assert kwargs["data"][CONF_DEVICE_ID] == "bfunknown000000000"
-    assert kwargs["data"][CONF_HOST] == "192.168.1.99"
+    assert kwargs["data"][CONF_HOST] == "192.0.2.32"
 
 
 @pytest.mark.asyncio
 async def test_discovery_skips_configured_device(hass, mocker):
     """A device already configured is not offered for discovery again."""
-    _make_entry(hass, host="192.168.1.10")  # DEVID is configured
+    _make_entry(hass, host="192.0.2.23")  # DEVID is configured
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
         return_value=_scan_result(gwid=DEVID),
@@ -346,7 +346,7 @@ async def test_discovery_raises_flow_only_once_per_device(hass, mocker):
     """Repeated scans do not spawn duplicate flows for the same new device."""
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
-        return_value=_scan_result(gwid="bfunknown000000000", ip="192.168.1.99"),
+        return_value=_scan_result(gwid="bfunknown000000000", ip="192.0.2.32"),
     )
     init = _patch_flow_init(hass, mocker)
     disc = TuyaLANRediscovery(hass)
@@ -362,7 +362,7 @@ async def test_discovery_raises_flow_only_once_per_device(hass, mocker):
 @pytest.mark.asyncio
 async def test_discovery_scan_handles_empty_result(hass, mocker):
     """An empty scan (e.g. socket error) does nothing and does not raise."""
-    _make_entry(hass, host="192.168.1.10")
+    _make_entry(hass, host="192.0.2.23")
     mocker.patch(
         "custom_components.tuya_local.discovery._scan_all",
         return_value={},
