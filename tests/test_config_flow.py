@@ -1176,7 +1176,7 @@ def _make_cloud_devices(include_hub=False, include_offline=False):
             "online": True,
             "is_hub": False,
             "exists": False,
-            "ip": "192.168.1.10",
+            "ip": "192.0.2.23",
         }
     }
     if include_hub:
@@ -1187,7 +1187,7 @@ def _make_cloud_devices(include_hub=False, include_offline=False):
             "online": True,
             "is_hub": True,
             "exists": False,
-            "ip": "192.168.1.1",
+            "ip": "192.0.2.24",
         }
     if include_offline:
         devices["dev2"] = {
@@ -1197,7 +1197,7 @@ def _make_cloud_devices(include_hub=False, include_offline=False):
             "online": False,
             "is_hub": False,
             "exists": False,
-            "ip": "192.168.1.20",
+            "ip": "192.0.2.25",
         }
     return devices
 
@@ -1306,7 +1306,7 @@ async def test_flow_choose_device_indirect_device_with_hub_goes_to_search(hass, 
             "online": True,
             "is_hub": True,
             "exists": False,
-            "ip": "192.168.1.1",
+            "ip": "192.0.2.24",
         },
     }
     mock_cloud = mocker.MagicMock()
@@ -1397,7 +1397,7 @@ async def test_flow_search_found_device_goes_to_local(hass, mocker):
     )
     mocker.patch(
         "custom_components.tuya_local.config_flow.scan_for_device",
-        return_value={"ip": "192.168.1.50", "version": "3.3", "productKey": "pk123"},
+        return_value={"ip": "192.0.2.26", "version": "3.3", "productKey": "pk123"},
     )
 
     flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
@@ -1584,7 +1584,7 @@ async def test_device_name_placeholder_with_cloud_device(hass, mocker):
                 "online": True,
                 "is_hub": False,
                 "exists": False,
-                "ip": "192.168.1.5",
+                "ip": "192.0.2.27",
             }
         }
     )
@@ -1695,7 +1695,7 @@ async def test_flow_integration_discovery_shows_user_form(hass):
         context={"source": "integration_discovery"},
         data={
             CONF_DEVICE_ID: "bfdiscovered000000",
-            CONF_HOST: "192.168.1.77",
+            CONF_HOST: "192.0.2.28",
             "product_id": "keyxyz",
             "version": "3.5",
         },
@@ -1714,7 +1714,7 @@ async def test_flow_integration_discovery_aborts_if_configured(hass):
         context={"source": "integration_discovery"},
         data={
             CONF_DEVICE_ID: "bfdiscovered000000",
-            CONF_HOST: "192.168.1.77",
+            CONF_HOST: "192.0.2.28",
         },
     )
     assert result["type"] == "abort"
