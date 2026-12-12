@@ -143,6 +143,5 @@ def test_towel_dryers_overview_has_shared_charts_and_two_tabs():
     assert "energy.dataset.plot" in panel
     assert "this._timestamp(p.start)" in panel
     assert "Date.parse(p.start||p.end)" not in panel
-    assert "laundry|basement" in panel
-    assert "1fl(_|$)" in panel
-    assert "2fl(_|$)" in panel
+    # The Node frontend suite exercises user labels, registry renames and fallback names.
+    assert "name:this._name(prefix,deviceId)" in panel
